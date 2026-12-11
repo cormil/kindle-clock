@@ -53,7 +53,7 @@
     }
 
     #status-banner {
-      display: none;
+      display: block;
       position: absolute;
       left: 0;
       right: 0;
@@ -75,13 +75,14 @@
       <div id="date">--</div>
       <div id="weather">Meteo: --</div>
     </div>
-    <div id="status-banner"></div>
+    <div id="status-banner">Stato: in attesa del primo controllo...</div>
   </div>
 
   <script>
     var giorni = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
     var mesi = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
     var lastTime = "";
+    var lastSyncLabel = "--:--";
 
     // Coordinate di Roma
     var lat = 41.9028;
@@ -105,6 +106,39 @@
       }
     }
 
+    function getLocalDateNow() {
+      var d = new Date();
+      if (d.getTimezoneOffset() === 0) {
+        var utc = d.getTime() + (d.getTimezoneOffset() * 60000);
+        var currentOffset = getItalyOffset(d);
+        d = new Date(utc + (3600000 * currentOffset));
+      }
+      return d;
+    }
+
+    function formatHHMM(d) {
+      var h = d.getHours();
+      var m = d.getMinutes();
+      if (h < 10) { h = '0' + h; }
+      if (m < 10) { m = '0' + m; }
+      return h + ':' + m;
+    }
+
+    function updateStatusBanner(isOffline) {
+      var banner = document.getElementById('status-banner');
+      if (!banner) return;
+      if (isOffline) {
+        banner.innerHTML = 'Offline / Sito non raggiungibile · Ultimo agg. riuscito: ' + lastSyncLabel;
+      } else {
+        banner.innerHTML = 'Online · Ultimo agg. riuscito: ' + lastSyncLabel;
+      }
+    }
+
+    function markSyncSuccess() {
+      lastSyncLabel = formatHHMM(getLocalDateNow());
+      updateStatusBanner(false);
+    }
+
     function getWeatherDescription(code) {
       if (code === 0) return 'Sereno';
       if (code === 1 || code === 2) return 'Poco nuvoloso';
@@ -117,18 +151,6 @@
       if (code >= 85 && code <= 86) return 'Rovesci neve';
       if (code >= 95) return 'Temporale';
       return 'Variabile';
-    }
-
-    function setOfflineBanner(isOffline, message) {
-      var banner = document.getElementById('status-banner');
-      if (!banner) return;
-      if (isOffline) {
-        banner.innerHTML = message || 'Sito non disponibile: orologio attivo in locale, recupero automatico in corso...';
-        banner.style.display = 'block';
-      } else {
-        banner.innerHTML = '';
-        banner.style.display = 'none';
-      }
     }
 
     function parseWeatherResponse(responseText) {
@@ -193,17 +215,17 @@
           if (xhr.status === 200 && xhr.responseText) {
             try {
               parseWeatherResponse(xhr.responseText);
-              setOfflineBanner(false);
+              markSyncSuccess();
             } catch (e) {
               checkSiteReachability(
-                function() { setOfflineBanner(false); },
-                function() { setOfflineBanner(true); }
+                function() { markSyncSuccess(); },
+                function() { updateStatusBanner(true); }
               );
             }
           } else {
             checkSiteReachability(
-              function() { setOfflineBanner(false); },
-              function() { setOfflineBanner(true); }
+              function() { markSyncSuccess(); },
+              function() { updateStatusBanner(true); }
             );
           }
         }
@@ -211,40 +233,28 @@
 
       xhr.ontimeout = function() {
         checkSiteReachability(
-          function() { setOfflineBanner(false); },
-          function() { setOfflineBanner(true); }
+          function() { markSyncSuccess(); },
+          function() { updateStatusBanner(true); }
         );
       };
 
       xhr.onerror = function() {
         checkSiteReachability(
-          function() { setOfflineBanner(false); },
-          function() { setOfflineBanner(true); }
+          function() { markSyncSuccess(); },
+          function() { updateStatusBanner(true); }
         );
       };
 
       try {
         xhr.send(null);
       } catch (e) {
-        setOfflineBanner(true);
+        updateStatusBanner(true);
       }
     }
 
     function updateClock() {
-      var d = new Date();
-
-      if (d.getTimezoneOffset() === 0) {
-        var utc = d.getTime() + (d.getTimezoneOffset() * 60000);
-        var currentOffset = getItalyOffset(d);
-        d = new Date(utc + (3600000 * currentOffset));
-      }
-
-      var h = d.getHours();
-      var m = d.getMinutes();
-
-      if (h < 10) { h = '0' + h; }
-      if (m < 10) { m = '0' + m; }
-      var newTime = h + ':' + m;
+      var d = getLocalDateNow();
+      var newTime = formatHHMM(d);
 
       if (newTime !== lastTime) {
         document.getElementById('clock').innerHTML = newTime;
@@ -285,16 +295,17 @@
 
     layoutForLandscape();
     updateClock();
+    updateStatusBanner(false);
     updateWeather();
 
     setInterval(updateClock, 10000);
     setInterval(updateWeather, 1800000); // Aggiorna il meteo ogni 30 minuti
     setInterval(function() {
       checkSiteReachability(
-        function() { setOfflineBanner(false); },
-        function() { setOfflineBanner(true); }
+        function() { markSyncSuccess(); },
+        function() { updateStatusBanner(true); }
       );
-    }, 120000); // Controlla raggiungibilità ogni 2 minuti
+    }, 300000); // Controlla raggiungibilità ogni 5 minuti
   </script>
 </body>
 </html>
