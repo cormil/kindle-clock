@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <title>Kindle Clock Landscape</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #ffffff;
+      color: #000000;
+      font-family: sans-serif;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #wrapper {
+      position: absolute;
+      top: 0;
+      left: 0;
+      display: table;
+      text-align: center;
+      -webkit-transform-origin: center center;
+      transform-origin: center center;
+    }
+
+    .cell {
+      display: table-cell;
+      vertical-align: middle;
+      padding-bottom: 24px;
+    }
+
+    #clock {
+      font-weight: bold;
+      line-height: 1;
+      letter-spacing: -2px;
+    }
+
+    #date {
+      margin-top: 16px;
+      font-weight: normal;
+      text-transform: capitalize;
+    }
+
+    #weather {
+      margin-top: 12px;
+      font-weight: bold;
+    }
+
+    #status-banner {
+      display: block;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 6px 10px;
+      background-color: #000000;
+      color: #ffffff;
+      font-weight: bold;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body>
+  <div id="wrapper">
+    <div class="cell">
+      <div id="clock">--:--</div>
+      <div id="date">--</div>
+      <div id="weather">Meteo: --</div>
+    </div>
+    <div id="status-banner">Stato: in attesa del primo controllo...</div>
+  </div>
+
+  <script>
+    var giorni = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
+    var mesi = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+    var lastTime = "";
+    var lastSyncLabel = "--:--";
+
+    // Coordinate di Roma
+    var lat = 41.9028;
+    var lon = 12.4964;
+
+    function getItalyOffset(date) {
+      var year = date.getFullYear();
+
+      var startDst = new Date(year, 2, 31);
+      startDst.setDate(31 - startDst.getDay());
+      startDst.setHours(2, 0, 0, 0);
+
+      var endDst = new Date(year, 9, 31);
+      endDst.setDate(31 - endDst.getDay());
+      endDst.setHours(3, 0, 0, 0);
+
+      if (date >= startDst && date < endDst) {
+        return 2;
+      } else {
+        return 1;
+      }
+    }
+
+    function getLocalDateNow() {
+      var d = new Date();
+      if (d.getTimezoneOffset() === 0) {
+        var utc = d.getTime() + (d.getTimezoneOffset() * 60000);
+        var currentOffset = getItalyOffset(d);
+        d = new Date(utc + (3600000 * currentOffset));
+      }
+      return d;
+    }
+
+    function formatHHMM(d) {
+      var h = d.getHours();
+      var m = d.getMinutes();
+      if (h < 10) { h = '0' + h; }
+      if (m < 10) { m = '0' + m; }
+      return h + ':' + m;
+    }
+
+    function updateStatusBanner(isOffline) {
+      var banner = document.getElementById('status-banner');
+      if (!banner) return;
+      if (isOffline) {
+        banner.innerHTML = 'Offline / Sito non raggiungibile · Ultimo agg. riuscito: ' + lastSyncLabel;
+      } else {
+        banner.innerHTML = 'Online · Ultimo agg. riuscito: ' + lastSyncLabel;
+      }
+    }
+
+    function markSyncSuccess() {
+      lastSyncLabel = formatHHMM(getLocalDateNow());
+      updateStatusBanner(false);
+    }
+
+    function getWeatherDescription(code) {
+      if (code === 0) return 'Sereno';
+      if (code === 1 || code === 2) return 'Poco nuvoloso';
+      if (code === 3) return 'Nuvoloso';
+      if (code === 45 || code === 48) return 'Nebbia';
+      if (code >= 51 && code <= 57) return 'Pioviggine';
+      if (code >= 61 && code <= 67) return 'Pioggia';
+      if (code >= 71 && code <= 77) return 'Neve';
+      if (code >= 80 && code <= 82) return 'Rovesci';
+      if (code >= 85 && code <= 86) return 'Rovesci neve';
+      if (code >= 95) return 'Temporale';
+      return 'Variabile';
+    }
+
+    function parseWeatherResponse(responseText) {
+      var data = JSON.parse(responseText);
+      var currTemp = Math.round(data.current.temperature_2m);
+      var minTemp = Math.round(data.daily.temperature_2m_min[0]);
+      var maxTemp = Math.round(data.daily.temperature_2m_max[0]);
+      var desc = getWeatherDescription(data.daily.weather_code[0]);
+
+      document.getElementById('weather').innerHTML =
+        desc + ' · ' + currTemp + '° (min ' + minTemp + '° / max ' + maxTemp + '°)';
+    }
+
+    // Verifica la raggiungibilità del sito (stesso origine su GitHub Pages) con cache-busting
+    function checkSiteReachability(onSuccess, onFail) {
+      var pingUrl = 'index.html?ping=' + (new Date().getTime());
+      var xhr = new XMLHttpRequest();
+      var settled = false;
+
+      function finishOk() {
+        if (!settled) {
+          settled = true;
+          if (onSuccess) onSuccess();
+        }
+      }
+
+      function finishErr() {
+        if (!settled) {
+          settled = true;
+          if (onFail) onFail();
+        }
+      }
+
+      xhr.open('GET', pingUrl, true);
+      xhr.timeout = 15000;
+
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState === 4) {
+          if (xhr.status >= 200 && xhr.status < 400 && xhr.responseText) {
+            finishOk();
+          } else {
+            finishErr();
+          }
+        }
+      };
+
+      xhr.ontimeout = finishErr;
+      xhr.onerror = finishErr;
+
+      try {
+        xhr.send(null);
+      } catch (e) {
+        finishErr();
+      }
+    }
+
+    function updateWeather() {
+      var url = 'https://api.open-meteo.com/v1/forecast' +
+                '?latitude=' + lat +
+                '&longitude=' + lon +
+                '&current=temperature_2m,weather_code' +
+                '&daily=weather_code,temperature_2m_max,temperature_2m_min' +
+                '&timezone=Europe%2FRome' +
+                '&forecast_days=1' +
+                '&_t=' + (new Date().getTime());
+
+      var xhr = new XMLHttpRequest();
+      var settled = false;
+
+      function onWeatherFail() {
+        if (settled) return;
+        settled = true;
+        checkSiteReachability(
+          function() { markSyncSuccess(); },
+          function() { updateStatusBanner(true); }
+        );
+      }
+
+      xhr.open('GET', url, true);
+      xhr.timeout = 15000;
+
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState === 4 && !settled) {
+          if (xhr.status === 200 && xhr.responseText) {
+            try {
+              parseWeatherResponse(xhr.responseText);
+              settled = true;
+              markSyncSuccess();
+            } catch (e) {
+              onWeatherFail();
+            }
+          } else {
+            onWeatherFail();
+          }
+        }
+      };
+
+      xhr.ontimeout = onWeatherFail;
+      xhr.onerror = onWeatherFail;
+
+      try {
+        xhr.send(null);
+      } catch (e) {
+        onWeatherFail();
+      }
+    }
+
+    function updateClock() {
+      var d = getLocalDateNow();
+      var newTime = formatHHMM(d);
+
+      if (newTime !== lastTime) {
+        document.getElementById('clock').innerHTML = newTime;
+
+        var giornoSettimana = giorni[d.getDay()];
+        var giornoMese = d.getDate();
+        var mese = mesi[d.getMonth()];
+        var anno = d.getFullYear();
+
+        document.getElementById('date').innerHTML = giornoSettimana + ', ' + giornoMese + ' ' + mese + ' ' + anno;
+        lastTime = newTime;
+      }
+    }
+
+    function layoutForLandscape() {
+      var w = window.innerWidth || document.documentElement.clientWidth || document.body.clientWidth;
+      var h = window.innerHeight || document.documentElement.clientHeight || document.body.clientHeight;
+
+      var wrapper = document.getElementById('wrapper');
+
+      wrapper.style.width = h + 'px';
+      wrapper.style.height = w + 'px';
+
+      var shiftX = (w - h) / 2;
+      var shiftY = (h - w) / 2;
+
+      var transformStyle = 'translate(' + shiftX + 'px, ' + shiftY + 'px) rotate(-90deg)';
+      wrapper.style.webkitTransform = transformStyle;
+      wrapper.style.transform = transformStyle;
+
+      if (h > 0) {
+        document.getElementById('clock').style.fontSize = Math.floor(h * 0.30) + 'px';
+        document.getElementById('date').style.fontSize = Math.floor(h * 0.045) + 'px';
+        document.getElementById('weather').style.fontSize = Math.floor(h * 0.04) + 'px';
+        document.getElementById('status-banner').style.fontSize = Math.max(11, Math.floor(h * 0.025)) + 'px';
+      }
+    }
+
+    layoutForLandscape();
+    updateClock();
+    updateStatusBanner(false);
+    updateWeather();
+
+    setInterval(updateClock, 10000);
+    setInterval(updateWeather, 1800000); // Aggiorna il meteo ogni 30 minuti
+    setInterval(function() {
+      checkSiteReachability(
+        function() { markSyncSuccess(); },
+        function() { updateStatusBanner(true); }
+      );
+    }, 300000); // Controlla raggiungibilità ogni 5 minuti
+  </script>
+</body>
+</html>
