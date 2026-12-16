@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
-  <title>Kindle Clock Landscape</title>
+  <title>Kindle Clock Test</title>
   <style>
     * {
       margin: 0;
@@ -47,11 +47,6 @@
       text-transform: capitalize;
     }
 
-    #weather {
-      margin-top: 12px;
-      font-weight: bold;
-    }
-
     #status-banner {
       display: block;
       position: absolute;
@@ -73,7 +68,6 @@
     <div class="cell">
       <div id="clock">--:--</div>
       <div id="date">--</div>
-      <div id="weather">Meteo: --</div>
     </div>
     <div id="status-banner">Stato: in attesa del primo controllo...</div>
   </div>
@@ -83,10 +77,6 @@
     var mesi = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
     var lastTime = "";
     var lastSyncLabel = "--:--";
-
-    // Coordinate di Roma
-    var lat = 41.9028;
-    var lon = 12.4964;
 
     function getItalyOffset(date) {
       var year = date.getFullYear();
@@ -128,9 +118,9 @@
       var banner = document.getElementById('status-banner');
       if (!banner) return;
       if (isOffline) {
-        banner.innerHTML = 'Offline / Sito non raggiungibile · Ultimo agg. riuscito: ' + lastSyncLabel;
+        banner.innerHTML = 'Offline / Sito non raggiungibile · Ultimo ping riuscito: ' + lastSyncLabel;
       } else {
-        banner.innerHTML = 'Online · Ultimo agg. riuscito: ' + lastSyncLabel;
+        banner.innerHTML = 'Online · Ultimo ping riuscito: ' + lastSyncLabel;
       }
     }
 
@@ -139,32 +129,6 @@
       updateStatusBanner(false);
     }
 
-    function getWeatherDescription(code) {
-      if (code === 0) return 'Sereno';
-      if (code === 1 || code === 2) return 'Poco nuvoloso';
-      if (code === 3) return 'Nuvoloso';
-      if (code === 45 || code === 48) return 'Nebbia';
-      if (code >= 51 && code <= 57) return 'Pioviggine';
-      if (code >= 61 && code <= 67) return 'Pioggia';
-      if (code >= 71 && code <= 77) return 'Neve';
-      if (code >= 80 && code <= 82) return 'Rovesci';
-      if (code >= 85 && code <= 86) return 'Rovesci neve';
-      if (code >= 95) return 'Temporale';
-      return 'Variabile';
-    }
-
-    function parseWeatherResponse(responseText) {
-      var data = JSON.parse(responseText);
-      var currTemp = Math.round(data.current.temperature_2m);
-      var minTemp = Math.round(data.daily.temperature_2m_min[0]);
-      var maxTemp = Math.round(data.daily.temperature_2m_max[0]);
-      var desc = getWeatherDescription(data.daily.weather_code[0]);
-
-      document.getElementById('weather').innerHTML =
-        desc + ' · ' + currTemp + '° (min ' + minTemp + '° / max ' + maxTemp + '°)';
-    }
-
-    // Verifica la raggiungibilità del sito (stesso origine su GitHub Pages) con cache-busting
     function checkSiteReachability(onSuccess, onFail) {
       var pingUrl = 'index.html?ping=' + (new Date().getTime());
       var xhr = new XMLHttpRequest();
@@ -207,55 +171,11 @@
       }
     }
 
-    function updateWeather() {
-      var url = 'https://api.open-meteo.com/v1/forecast' +
-                '?latitude=' + lat +
-                '&longitude=' + lon +
-                '&current=temperature_2m,weather_code' +
-                '&daily=weather_code,temperature_2m_max,temperature_2m_min' +
-                '&timezone=Europe%2FRome' +
-                '&forecast_days=1' +
-                '&_t=' + (new Date().getTime());
-
-      var xhr = new XMLHttpRequest();
-      var settled = false;
-
-      function onWeatherFail() {
-        if (settled) return;
-        settled = true;
-        checkSiteReachability(
-          function() { markSyncSuccess(); },
-          function() { updateStatusBanner(true); }
-        );
-      }
-
-      xhr.open('GET', url, true);
-      xhr.timeout = 15000;
-
-      xhr.onreadystatechange = function() {
-        if (xhr.readyState === 4 && !settled) {
-          if (xhr.status === 200 && xhr.responseText) {
-            try {
-              parseWeatherResponse(xhr.responseText);
-              settled = true;
-              markSyncSuccess();
-            } catch (e) {
-              onWeatherFail();
-            }
-          } else {
-            onWeatherFail();
-          }
-        }
-      };
-
-      xhr.ontimeout = onWeatherFail;
-      xhr.onerror = onWeatherFail;
-
-      try {
-        xhr.send(null);
-      } catch (e) {
-        onWeatherFail();
-      }
+    function runReachabilityCheck() {
+      checkSiteReachability(
+        function() { markSyncSuccess(); },
+        function() { updateStatusBanner(true); }
+      );
     }
 
     function updateClock() {
@@ -292,26 +212,18 @@
       wrapper.style.transform = transformStyle;
 
       if (h > 0) {
-        document.getElementById('clock').style.fontSize = Math.floor(h * 0.30) + 'px';
-        document.getElementById('date').style.fontSize = Math.floor(h * 0.045) + 'px';
-        document.getElementById('weather').style.fontSize = Math.floor(h * 0.04) + 'px';
+        document.getElementById('clock').style.fontSize = Math.floor(h * 0.35) + 'px';
+        document.getElementById('date').style.fontSize = Math.floor(h * 0.05) + 'px';
         document.getElementById('status-banner').style.fontSize = Math.max(11, Math.floor(h * 0.025)) + 'px';
       }
     }
 
     layoutForLandscape();
     updateClock();
-    updateStatusBanner(false);
-    updateWeather();
+    runReachabilityCheck();
 
     setInterval(updateClock, 10000);
-    setInterval(updateWeather, 1800000); // Aggiorna il meteo ogni 30 minuti
-    setInterval(function() {
-      checkSiteReachability(
-        function() { markSyncSuccess(); },
-        function() { updateStatusBanner(true); }
-      );
-    }, 300000); // Controlla raggiungibilità ogni 5 minuti
+    setInterval(runReachabilityCheck, 900000); // Controlla raggiungibilità ogni 15 minuti
   </script>
 </body>
 </html>
