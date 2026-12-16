@@ -168,31 +168,42 @@
     function checkSiteReachability(onSuccess, onFail) {
       var pingUrl = 'index.html?ping=' + (new Date().getTime());
       var xhr = new XMLHttpRequest();
+      var settled = false;
+
+      function finishOk() {
+        if (!settled) {
+          settled = true;
+          if (onSuccess) onSuccess();
+        }
+      }
+
+      function finishErr() {
+        if (!settled) {
+          settled = true;
+          if (onFail) onFail();
+        }
+      }
+
       xhr.open('GET', pingUrl, true);
-      xhr.timeout = 8000;
+      xhr.timeout = 15000;
 
       xhr.onreadystatechange = function() {
         if (xhr.readyState === 4) {
           if (xhr.status >= 200 && xhr.status < 400 && xhr.responseText) {
-            if (onSuccess) onSuccess();
+            finishOk();
           } else {
-            if (onFail) onFail();
+            finishErr();
           }
         }
       };
 
-      xhr.ontimeout = function() {
-        if (onFail) onFail();
-      };
-
-      xhr.onerror = function() {
-        if (onFail) onFail();
-      };
+      xhr.ontimeout = finishErr;
+      xhr.onerror = finishErr;
 
       try {
         xhr.send(null);
       } catch (e) {
-        if (onFail) onFail();
+        finishErr();
       }
     }
 
@@ -207,48 +218,43 @@
                 '&_t=' + (new Date().getTime());
 
       var xhr = new XMLHttpRequest();
+      var settled = false;
+
+      function onWeatherFail() {
+        if (settled) return;
+        settled = true;
+        checkSiteReachability(
+          function() { markSyncSuccess(); },
+          function() { updateStatusBanner(true); }
+        );
+      }
+
       xhr.open('GET', url, true);
-      xhr.timeout = 10000;
+      xhr.timeout = 15000;
 
       xhr.onreadystatechange = function() {
-        if (xhr.readyState === 4) {
+        if (xhr.readyState === 4 && !settled) {
           if (xhr.status === 200 && xhr.responseText) {
             try {
               parseWeatherResponse(xhr.responseText);
+              settled = true;
               markSyncSuccess();
             } catch (e) {
-              checkSiteReachability(
-                function() { markSyncSuccess(); },
-                function() { updateStatusBanner(true); }
-              );
+              onWeatherFail();
             }
           } else {
-            checkSiteReachability(
-              function() { markSyncSuccess(); },
-              function() { updateStatusBanner(true); }
-            );
+            onWeatherFail();
           }
         }
       };
 
-      xhr.ontimeout = function() {
-        checkSiteReachability(
-          function() { markSyncSuccess(); },
-          function() { updateStatusBanner(true); }
-        );
-      };
-
-      xhr.onerror = function() {
-        checkSiteReachability(
-          function() { markSyncSuccess(); },
-          function() { updateStatusBanner(true); }
-        );
-      };
+      xhr.ontimeout = onWeatherFail;
+      xhr.onerror = onWeatherFail;
 
       try {
         xhr.send(null);
       } catch (e) {
-        updateStatusBanner(true);
+        onWeatherFail();
       }
     }
 
