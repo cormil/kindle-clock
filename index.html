@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
-  <title>Kindle Clock Test</title>
+  <title>Kindle Clock Offline</title>
   <style>
     * {
       margin: 0;
@@ -32,7 +32,6 @@
     .cell {
       display: table-cell;
       vertical-align: middle;
-      padding-bottom: 24px;
     }
 
     #clock {
@@ -69,14 +68,13 @@
       <div id="clock">--:--</div>
       <div id="date">--</div>
     </div>
-    <div id="status-banner">Stato: in attesa del primo controllo...</div>
+    <div id="status-banner">Modalità locale offline (nessun controllo di rete attivo)</div>
   </div>
 
   <script>
     var giorni = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
     var mesi = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
     var lastTime = "";
-    var lastSyncLabel = "--:--";
 
     function getItalyOffset(date) {
       var year = date.getFullYear();
@@ -112,70 +110,6 @@
       if (h < 10) { h = '0' + h; }
       if (m < 10) { m = '0' + m; }
       return h + ':' + m;
-    }
-
-    function updateStatusBanner(isOffline) {
-      var banner = document.getElementById('status-banner');
-      if (!banner) return;
-      if (isOffline) {
-        banner.innerHTML = 'Offline / Sito non raggiungibile · Ultimo ping riuscito: ' + lastSyncLabel;
-      } else {
-        banner.innerHTML = 'Online · Ultimo ping riuscito: ' + lastSyncLabel;
-      }
-    }
-
-    function markSyncSuccess() {
-      lastSyncLabel = formatHHMM(getLocalDateNow());
-      updateStatusBanner(false);
-    }
-
-    function checkSiteReachability(onSuccess, onFail) {
-      var pingUrl = 'index.html?ping=' + (new Date().getTime());
-      var xhr = new XMLHttpRequest();
-      var settled = false;
-
-      function finishOk() {
-        if (!settled) {
-          settled = true;
-          if (onSuccess) onSuccess();
-        }
-      }
-
-      function finishErr() {
-        if (!settled) {
-          settled = true;
-          if (onFail) onFail();
-        }
-      }
-
-      xhr.open('GET', pingUrl, true);
-      xhr.timeout = 15000;
-
-      xhr.onreadystatechange = function() {
-        if (xhr.readyState === 4) {
-          if (xhr.status >= 200 && xhr.status < 400 && xhr.responseText) {
-            finishOk();
-          } else {
-            finishErr();
-          }
-        }
-      };
-
-      xhr.ontimeout = finishErr;
-      xhr.onerror = finishErr;
-
-      try {
-        xhr.send(null);
-      } catch (e) {
-        finishErr();
-      }
-    }
-
-    function runReachabilityCheck() {
-      checkSiteReachability(
-        function() { markSyncSuccess(); },
-        function() { updateStatusBanner(true); }
-      );
     }
 
     function updateClock() {
@@ -220,10 +154,8 @@
 
     layoutForLandscape();
     updateClock();
-    runReachabilityCheck();
 
     setInterval(updateClock, 10000);
-    setInterval(runReachabilityCheck, 900000); // Controlla raggiungibilità ogni 15 minuti
   </script>
 </body>
 </html>
